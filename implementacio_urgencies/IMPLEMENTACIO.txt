@@ -1,0 +1,17 @@
+IMPLEMENTACIÓ DEL MODEL — DADES SINTÈTIQUES
+1. Instal·leu Python i executeu: python -m pip install -r requirements.txt
+2. Des de la carpeta descomprimida, executeu: python optimitzacio.py
+3. Consulteu resultats/resum.csv, personal_horari.csv, esperes_nivell.csv,
+   esperes_detall.csv i base_simulada.csv.
+
+El model manté la formulació de l'esborrany: lambda observada per hora,
+p_k teòrica, Erlang C amb prioritats, variables binàries, pressupost i
+continuïtat cíclica. Les esperes màximes són mitjanes per etapa, no garanties
+individuals. Z es calcula en hores i s'exporta en minuts ponderats per pacient;
+no es divideix per la suma de pesos. Els casos infactibles es deixen sense
+resultat numèric. FIFO conserva els pesos i límits, només canvia la cua.
+J compara al mateix cost que la referència A, que no és factible per poc en
+una franja. D disposa de més pressupost que A: no atribuir tota la millora
+a la redistribució. I redueix els temps mitjans de servei un 10%.
+Les esperes de base simulada no són directament les del model estacionari.
+No representa ni valida el funcionament clínic real de Vall d'Hebron.
