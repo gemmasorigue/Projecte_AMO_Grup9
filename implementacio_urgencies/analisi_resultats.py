@@ -7,6 +7,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import optimitzacio as m
+from cues import espera, dotacio_minima
 
 P = Path(__file__).resolve().parent
 R = P / 'resultats'
@@ -24,7 +25,7 @@ def main():
     h = m.h
     personal = pd.read_csv(R/'personal_horari.csv')
     nivells = pd.read_csv(R/'esperes_nivell.csv')
-    ep = pd.read_csv(P/'episodis_sintetics.csv')
+    ep = pd.read_csv(m.DADES/'episodis_sintetics.csv')
     plt.figure(); plt.plot(h.hora,h.lambda_teorica,label='Teòrica'); plt.plot(h.hora,h.lambda_observada,label='Simulada'); plt.legend(); plt.xticks(range(0,24,2)); desa('01_demanda','Hora','Pacients/h','Demanda horària')
     plt.figure(); plt.bar(range(1,6),ep.nivell_triatge.value_counts().reindex(range(1,6),fill_value=0)); desa('02_nivells','Nivell','Episodis','Distribució del triatge')
     for col,nom in [('infermeria','03_infermeria'),('metges','04_metges')]:
@@ -36,16 +37,8 @@ def main():
     for j,esc in enumerate(['A_base','D_optimitzat']):
         d=nivells[nivells.escenari==esc]; plt.bar(d.nivell+(j-.5)*.35,d.total_min,width=.35,label=esc)
     plt.legend(); desa('05_esperes','Nivell','Minuts','Espera total per nivell')
-    # El mínim factible és la menor dotació local compatible amb continuïtat cíclica.
-    n=np.zeros((2,24),dtype=int)
-    for i in range(2):
-        for t,l in enumerate(m.lam):
-            n[i,t]=next(c for c in range(1,m.cap[i]+1) if np.all(m.espera(l,c,m.mu[i])<=m.limits))
-    while True:
-        anterior=n.copy()
-        n=np.maximum(n,np.maximum(np.roll(n,1,axis=1),np.roll(n,-1,axis=1))-m.delta[:,None])
-        if np.array_equal(n,anterior): break
-    assert np.all(n<=m.cap[:,None])
+    # Dotació mínima compatible amb els límits i la continuïtat cíclica.
+    n=dotacio_minima(m.lam,m.p,m.mu,m.cap,m.delta,m.limits)
     minim=float(np.sum(n*m.cost[:,None])); assert m.avalua(n,m.lam,minim)[0]['factible']
     def avalua_esc(dem,press):
         n,estat=m.resol(dem,press)
@@ -66,14 +59,12 @@ def main():
         for l in m.lam:
             for c in range(1,m.cap[i]+1):
                 if l>=c*m.mu[i]: continue
-                W=m.espera(l,c,m.mu[i]); casos+=1
-                errors.append(abs(np.dot(m.p,W)-m.espera(l,c,m.mu[i],False)[0]))
-                if c<m.cap[i]: monotonia &= bool(np.all(m.espera(l,c+1,m.mu[i])<=W+1e-12))
+                W=espera(l,c,m.mu[i],m.p); casos+=1
+                errors.append(abs(np.dot(m.p,W)-espera(l,c,m.mu[i],m.p,False)[0]))
+                if c<m.cap[i]: monotonia &= bool(np.all(espera(l,c+1,m.mu[i],m.p)<=W+1e-12))
     # Una sola classe: la fórmula de prioritats ha de coincidir amb FIFO.
-    p_original=m.p.copy()
-    try:
-        m.p=np.array([1.,0,0,0,0]); classe=np.isclose(m.espera(10,2,12)[0],m.espera(10,2,12,False)[0])
-    finally: m.p=p_original
+    una_classe=np.array([1.,0,0,0,0])
+    classe=np.isclose(espera(10,2,12,una_classe)[0],espera(10,2,12,una_classe,False)[0])
     text=f'Pressupost mínim factible: {minim:.2f} EUR/dia\nCasos estables comprovats: {casos}\nError màxim conservació (hores): {max(errors):.3g}\nMonotonia: {monotonia}\nUna classe (exemple): {classe}\nTemps model original: {temps_model:.3f} s\nTemps total: {perf_counter()-inici:.3f} s\nDades sintètiques; no validació clínica.\n'
     (R/'validacio.txt').write_text(text,encoding='utf-8'); print(text)
 

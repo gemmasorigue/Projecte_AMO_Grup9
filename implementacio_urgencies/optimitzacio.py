@@ -2,35 +2,26 @@
 Executar: python optimitzacio.py
 """
 from pathlib import Path
-from math import factorial
 import numpy as np
 import pandas as pd
 from scipy.optimize import milp, Bounds, LinearConstraint
+from cues import espera
 
 P = Path(__file__).resolve().parent
+DADES = P.parent / 'dades_urgencies'      # CSV generats per genera_dades.py
 D = P / 'resultats'
 D.mkdir(exist_ok=True)
-h = pd.read_csv(P/'demanda_horaria.csv').sort_values('t')
-k = pd.read_csv(P/'nivells.csv').sort_values('k')
-s = pd.read_csv(P/'etapes.csv').sort_values('s')
-params = pd.read_csv(P/'parametres.csv').set_index('parametre').valor
+h = pd.read_csv(DADES/'demanda_horaria.csv').sort_values('t')
+k = pd.read_csv(DADES/'nivells.csv').sort_values('k')
+s = pd.read_csv(DADES/'etapes.csv').sort_values('s')
+params = pd.read_csv(DADES/'parametres.csv').set_index('parametre').valor
 lam = h.lambda_observada.to_numpy()
 p = k.p_k.to_numpy(); w = k.pes_w.to_numpy(); limits = k.Wmax_h.to_numpy()
 mu = s.mu_pac_h.to_numpy(); cap = s.C_max.to_numpy(); cost = s.cost_eur_h.to_numpy(); delta = s.delta.to_numpy()
 B = float(params['B_eur_dia'])
 base = h[['infermeria_base','metges_base']].to_numpy().T
 
-# 1. Teoria de cues: hores, no minuts.
-def espera(l, c, m, prioritats=True):
-    if l >= c*m:
-        return np.full(5, np.inf)
-    a = l/m; rho = a/c
-    q = a**c/factorial(c)/(1-rho)
-    ec = q/(sum(a**n/factorial(n) for n in range(c))+q)
-    if not prioritats:
-        return np.full(5, ec/(c*m-l))
-    sigma = np.r_[0, np.cumsum(p)*rho]
-    return ec/(c*m)/((1-sigma[:-1])*(1-sigma[1:]))
+# 1. Teoria de cues: espera() viu a cues.py (única implementació, unitats en hores).
 
 # 2. MILP: una variable binària per configuració factible (s,t,c).
 def resol(demanda, pressupost, prioritats=True, constant=False, ritmes=mu):
@@ -38,7 +29,7 @@ def resol(demanda, pressupost, prioritats=True, constant=False, ritmes=mu):
     for i in range(2):
         for t in range(24):
             for c in range(1, cap[i]+1):
-                W = espera(demanda[t], c, ritmes[i], prioritats)
+                W = espera(demanda[t], c, ritmes[i], p, prioritats)
                 if np.all(W <= limits):
                     z = demanda[t]*np.dot(p*w,W)/demanda.sum()
                     opcions.append((i,t,c,z))
@@ -68,7 +59,7 @@ def resol(demanda, pressupost, prioritats=True, constant=False, ritmes=mu):
 
 # 3. Avaluació comparable de cada escenari.
 def avalua(n, demanda, pressupost, prioritats=True, ritmes=mu):
-    W=np.array([[espera(demanda[t],n[i,t],ritmes[i],prioritats) for t in range(24)] for i in range(2)])
+    W=np.array([[espera(demanda[t],n[i,t],ritmes[i],p,prioritats) for t in range(24)] for i in range(2)])
     c=float(np.sum(n*cost[:,None]))
     factible=bool(np.all(W<=limits) and c<=pressupost+1e-6 and np.all(n<=cap[:,None]) and np.all(np.abs(n-np.roll(n,1,axis=1))<=delta[:,None]))
     mitjanes=np.average(W,axis=1,weights=demanda)*60
@@ -82,7 +73,7 @@ def main():
         for l in lam:
             for c in range(1,cap[i]+1):
                 if l<c*mu[i]:
-                    assert np.isclose(np.dot(p,espera(l,c,mu[i])),espera(l,c,mu[i],False)[0])
+                    assert np.isclose(np.dot(p,espera(l,c,mu[i],p)),espera(l,c,mu[i],p,False)[0])
     escenaris=[('A_base',lam,B,True,False,mu),('B_constant',lam,B,True,True,mu),
               ('C_FIFO',lam,B,False,False,mu),('D_optimitzat',lam,B,True,False,mu),
               ('E_demanda_10',lam*1.1,B,True,False,mu),('F_demanda_20',lam*1.2,B,True,False,mu),
@@ -107,7 +98,7 @@ def main():
         pd.DataFrame(files).to_csv(D/(nom+'.csv'),index=False)
     print(pd.DataFrame(resum).to_string(index=False))
     # Comparació empírica de l'escenari base: no confondre amb l'avaluació analítica.
-    ep=pd.read_csv(P/'episodis_sintetics.csv')
+    ep=pd.read_csv(DADES/'episodis_sintetics.csv')
     ep.groupby('nivell_triatge')[['espera_triatge_min','espera_metge_min']].mean().to_csv(D/'base_simulada.csv')
 
 if __name__=='__main__':

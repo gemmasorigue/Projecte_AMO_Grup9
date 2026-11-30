@@ -1,0 +1,8 @@
+Pressupost mínim factible: 13935.00 EUR/dia
+Casos estables comprovats: 352
+Error màxim conservació (hores): 7.28e-14
+Monotonia: True
+Una classe (exemple): True
+Temps model original: 0.338 s
+Temps total: 2.599 s
+Dades sintètiques; no validació clínica.
