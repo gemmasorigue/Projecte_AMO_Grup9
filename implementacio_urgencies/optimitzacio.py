@@ -1,10 +1,12 @@
 """Projecte acadèmic: optimització d'urgències amb dades sintètiques.
 Executar: python optimitzacio.py
 """
+from functools import lru_cache
 from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.optimize import milp, Bounds, LinearConstraint
+from scipy.sparse import coo_matrix
 from cues import espera
 
 P = Path(__file__).resolve().parent
@@ -24,27 +26,56 @@ base = h[['infermeria_base','metges_base']].to_numpy().T
 # 1. Teoria de cues: espera() viu a cues.py (única implementació, unitats en hores).
 
 # 2. MILP: una variable binària per configuració factible (s,t,c).
-def resol(demanda, pressupost, prioritats=True, constant=False, ritmes=mu):
+@lru_cache(maxsize=None)
+def _espera_cau(l, c, ritme, prioritats):
+    """espera() amb memòria: els escenaris i les sensibilitats repeteixen moltes
+    combinacions (hora, c, ritme). Depèn de la p global, que no es modifica."""
+    return espera(l, c, ritme, p, prioritats)
+
+
+def configuracions_factibles(demanda, ritmes, prioritats, capacitat=cap):
+    """Llista (etapa, hora, c, z) de les configuracions que compleixen els límits.
+    z és el coeficient de la funció objectiu (hores ponderades per pacient)."""
     opcions = []
     for i in range(2):
         for t in range(24):
-            for c in range(1, cap[i]+1):
-                W = espera(demanda[t], c, ritmes[i], p, prioritats)
+            for c in range(1, capacitat[i]+1):
+                W = _espera_cau(float(demanda[t]), c, float(ritmes[i]), prioritats)
                 if np.all(W <= limits):
-                    z = demanda[t]*np.dot(p*w,W)/demanda.sum()
-                    opcions.append((i,t,c,z))
-    if any(not any(a==i and b==t for a,b,c,z in opcions) for i in range(2) for t in range(24)):
-        buits = [f'{s.etapa.iloc[i]} {t:02d}:00' for i in range(2) for t in range(24) if not any(a==i and b==t for a,b,c,z in opcions)]
+                    opcions.append((i, t, c, demanda[t]*np.dot(p*w, W)/demanda.sum()))
+    return opcions
+
+
+def resol(demanda, pressupost, prioritats=True, constant=False, ritmes=mu, capacitat=cap):
+    opcions = configuracions_factibles(demanda, ritmes, prioritats, capacitat)
+    # Una configuració com a mínim per (etapa, hora); si no, el problema és infactible.
+    cobertes = {(i, t) for i, t, c, z in opcions}
+    buits = [f'{s.etapa.iloc[i]} {t:02d}:00' for i in range(2) for t in range(24) if (i, t) not in cobertes]
+    if buits:
         return None, 'Sense configuració factible: '+', '.join(buits)
-    A=[]; lo=[]; hi=[]
+    # Matriu de restriccions dispersa (cada variable apareix en molt poques files).
+    files = []; cols = []; vals = []; lo = []; hi = []
+    per_fila = {}
+    for j, (i, t, c, z) in enumerate(opcions):
+        per_fila.setdefault((i, t), []).append(j)
+    d_max = lambda i: 0 if constant else delta[i]
+    nfila = 0
     for i in range(2):
         for t in range(24):
             # Exactament una configuració per etapa i hora.
-            A.append([int(a==i and b==t) for a,b,c,z in opcions]); lo.append(1); hi.append(1)
+            for j in per_fila[(i, t)]:
+                files.append(nfila); cols.append(j); vals.append(1)
+            lo.append(1); hi.append(1); nfila += 1
             # Continuïtat cíclica; delta=0 força personal constant.
-            A.append([c*(int(a==i and b==t)-int(a==i and b==(t-1)%24)) for a,b,c,z in opcions])
-            d = 0 if constant else delta[i]; lo.append(-d); hi.append(d)
-    A.append([cost[i]*c for i,t,c,z in opcions]); lo.append(0); hi.append(pressupost)
+            for j in per_fila[(i, t)]:
+                files.append(nfila); cols.append(j); vals.append(opcions[j][2])
+            for j in per_fila[(i, (t-1) % 24)]:
+                files.append(nfila); cols.append(j); vals.append(-opcions[j][2])
+            lo.append(-d_max(i)); hi.append(d_max(i)); nfila += 1
+    for j, (i, t, c, z) in enumerate(opcions):
+        files.append(nfila); cols.append(j); vals.append(cost[i]*c)
+    lo.append(0); hi.append(pressupost); nfila += 1
+    A = coo_matrix((vals, (files, cols)), shape=(nfila, len(opcions))).tocsc()
     r = milp([z for i,t,c,z in opcions], integrality=np.ones(len(opcions)),
              bounds=Bounds(0,1), constraints=LinearConstraint(A,lo,hi), options={'mip_rel_gap':0.0})
     if not r.success:
@@ -52,16 +83,16 @@ def resol(demanda, pressupost, prioritats=True, constant=False, ritmes=mu):
     n = np.zeros((2,24), dtype=int)
     for x,(i,t,c,z) in zip(r.x,opcions):
         if x>0.5: n[i,t]=c
-    assert np.all(n>0) and np.all(n<=cap[:,None])
+    assert np.all(n>0) and np.all(n<=np.asarray(capacitat)[:,None])
     assert np.all(np.abs(n-np.roll(n,1,axis=1))<= (0 if constant else delta[:,None]))
     assert np.sum(n*cost[:,None])<=pressupost+1e-6
     return n, 'Òptim'
 
 # 3. Avaluació comparable de cada escenari.
-def avalua(n, demanda, pressupost, prioritats=True, ritmes=mu):
+def avalua(n, demanda, pressupost, prioritats=True, ritmes=mu, capacitat=cap):
     W=np.array([[espera(demanda[t],n[i,t],ritmes[i],p,prioritats) for t in range(24)] for i in range(2)])
     c=float(np.sum(n*cost[:,None]))
-    factible=bool(np.all(W<=limits) and c<=pressupost+1e-6 and np.all(n<=cap[:,None]) and np.all(np.abs(n-np.roll(n,1,axis=1))<=delta[:,None]))
+    factible=bool(np.all(W<=limits) and c<=pressupost+1e-6 and np.all(n<=np.asarray(capacitat)[:,None]) and np.all(np.abs(n-np.roll(n,1,axis=1))<=delta[:,None]))
     mitjanes=np.average(W,axis=1,weights=demanda)*60
     totals=mitjanes.sum(axis=0)
     return dict(cost_eur=c, factible=factible, espera_mitjana_min=np.dot(p,totals), Z_ponderat_min=np.dot(p*w,totals)), mitjanes, W

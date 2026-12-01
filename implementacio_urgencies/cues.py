@@ -33,15 +33,15 @@ def espera(l, c, mu, p, prioritats=True):
     return prob_espera / (c * mu) / ((1 - sigma[:-1]) * (1 - sigma[1:]))
 
 
-def servidors_minims(l, c_max, mu, p, limits):
+def servidors_minims(l, c_max, mu, p, limits, prioritats=True):
     """Menor c <= c_max que compleix tots els límits d'espera per nivell."""
     for c in range(1, c_max + 1):
-        if np.all(espera(l, c, mu, p) <= limits):
+        if np.all(espera(l, c, mu, p, prioritats) <= limits):
             return c
     raise ValueError(f'Cap c <= {c_max} compleix els límits per a l = {l:.2f} pacients/h')
 
 
-def dotacio_minima(lam, p, mu, cap, delta, limits):
+def dotacio_minima(lam, p, mu, cap, delta, limits, prioritats=True):
     """Dotació mínima (matriu 2 x 24) que compleix límits i continuïtat cíclica.
 
     Primer es pren, per a cada etapa i hora, el mínim local que compleix els
@@ -49,7 +49,7 @@ def dotacio_minima(lam, p, mu, cap, delta, limits):
     consecutives (cíclicament) no superi delta, repetint fins a l'estabilitat.
     """
     mu, cap, delta = (np.asarray(x) for x in (mu, cap, delta))
-    n = np.array([[servidors_minims(l, cap[i], mu[i], p, limits) for l in lam]
+    n = np.array([[servidors_minims(l, cap[i], mu[i], p, limits, prioritats) for l in lam]
                   for i in range(2)])
     while True:
         anterior = n.copy()

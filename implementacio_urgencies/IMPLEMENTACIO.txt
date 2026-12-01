@@ -1,9 +1,49 @@
 IMPLEMENTACIÓ DEL MODEL — DADES SINTÈTIQUES
-1. Instal·leu Python i executeu: python -m pip install -r requirements.txt
-2. Des de la carpeta descomprimida, executeu: python optimitzacio.py
-3. Consulteu resultats/resum.csv, personal_horari.csv, esperes_nivell.csv,
-   esperes_detall.csv i base_simulada.csv.
 
+ESTRUCTURA
+Projecte_AMO_Grup9/
+  dades_urgencies/          genera_dades.py, LLEGEIXME.txt i els CSV de dades
+  implementacio_urgencies/  aquesta carpeta
+    cues.py                 fórmula d'espera (Erlang C + prioritats no preemptives) i dotació mínima
+    simulacio.py            generació d'arribades i simulació d'esdeveniments discrets
+    optimitzacio.py         model MILP i escenaris A-J
+    analisi_resultats.py    gràfics 01-08, sensibilitats i validació
+    analisi_simulacio.py    simulació amb 20 rèpliques i comparació amb el model analític
+    analisi_robustesa.py    pla D fix sota estrès, altres mostres, B i C amb números, C_max de triatge, règim estacionari
+    requirements.txt
+    resultats/              es crea en executar els scripts
+
+EXECUCIÓ (des de l'arrel Projecte_AMO_Grup9; les rutes es calculen soles)
+0. Una sola vegada: python -m pip install -r implementacio_urgencies/requirements.txt
+1. python dades_urgencies/genera_dades.py
+      Genera els CSV de dades (llavor 42).
+2. python implementacio_urgencies/analisi_resultats.py
+      Executa optimitzacio.main() i després els gràfics, les sensibilitats i la validació.
+      (Només per obtenir els CSV de resultats sense gràfics: python implementacio_urgencies/optimitzacio.py)
+3. python implementacio_urgencies/analisi_simulacio.py
+      Necessita els fitxers de resultats/ del pas 2.
+4. python implementacio_urgencies/analisi_robustesa.py
+      Necessita els fitxers de resultats/ del pas 2. Triga uns segons.
+L'ordre importa: cada pas llegeix fitxers que genera l'anterior.
+
+SORTIDES (carpeta resultats/)
+Pas 2: resum.csv, personal_horari.csv, esperes_nivell.csv, esperes_detall.csv,
+       base_simulada.csv, sensibilitat_pressupost.csv, sensibilitat_demanda.csv,
+       validacio.txt i grafics/01 a 08.
+Pas 3: simulacio_comparativa.csv (espera per escenari, etapa i nivell: analítica,
+       simulada, IC95%, diferència i compliment del límit), simulacio_global.csv
+       (espera mitjana i Z globals) i grafics/09_analitic_vs_simulat.png.
+Pas 4: robustesa_demanda_fixa.csv, robustesa_llavors.csv, robustesa_llavors_resum.csv,
+       robustesa_b_c.csv, robustesa_capacitat_triatge.csv, validacio_estacionaria.csv i grafics/10, 11 i 12.
+
+COMPROVACIÓ RÀPIDA
+validacio.txt ha de donar pressupost mínim factible 13935.00 EUR/dia, 352 casos estables,
+Monotonia True i Una classe True. L'error de conservació (ordre de 1e-14) i els temps
+d'execució depenen de la màquina. A resum.csv: D = 15010 EUR i 10,13 min; A = 14020 EUR
+i 23,49 min; J = 14020 EUR i 23,97 min. El pas 3 comprova abans de res que la llavor 42
+reprodueix base_simulada.csv; si falla, cal tornar a executar el pas 1.
+
+MODEL
 El model manté la formulació de l'esborrany: lambda observada per hora,
 p_k teòrica, Erlang C amb prioritats, variables binàries, pressupost i
 continuïtat cíclica. Les esperes màximes són mitjanes per etapa, no garanties
@@ -13,5 +53,23 @@ resultat numèric. FIFO conserva els pesos i límits, només canvia la cua.
 J compara al mateix cost que la referència A, que no és factible per poc en
 una franja. D disposa de més pressupost que A: no atribuir tota la millora
 a la redistribució. I redueix els temps mitjans de servei un 10%.
-Les esperes de base simulada no són directament les del model estacionari.
+
+SIMULACIÓ I COMPARACIÓ AMB EL MODEL ANALÍTIC
+Les esperes de base simulada no són directament les del model estacionari:
+la simulació arrossega cues entre hores i comença buida (sense període d'escalfament).
+analisi_simulacio.py simula A, J i D amb 20 rèpliques de 28 dies (llavors 42 a 61) i
+dóna la mitjana i l'interval de confiança al 95% (t de Student). Dins de cada rèplica
+els tres escenaris veuen exactament els mateixos pacients, de manera que les diferències
+entre escenaris no són soroll de mostreig. Les arribades es generen amb la taxa teòrica,
+mentre que el model d'optimització usa la taxa observada de la mostra de la llavor 42.
+
+RENDIMENT: resol() usa una memòria (lru_cache) per a espera() i una matriu de restriccions
+dispersa (scipy.sparse). Amb la mateixa demanda és ~13% més ràpid i en l'escombrat de
+pressupost ~20%; amb una demanda nova no hi ha canvi, perquè el temps el domina el solver
+HiGHS. Els resultats són idèntics byte a byte als de la versió anterior.
+
+La funció espera() i la simulació només existeixen una vegada (cues.py i simulacio.py);
+genera_dades.py, optimitzacio.py i els scripts d'anàlisi les importen. cues.py i
+simulacio.py no llegeixen cap fitxer.
+
 No representa ni valida el funcionament clínic real de Vall d'Hebron.

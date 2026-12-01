@@ -16,6 +16,8 @@ P = Path(__file__).resolve().parent
 sys.path.insert(0, str(P.parent / 'implementacio_urgencies'))
 import simulacio                               # noqa: E402
 from cues import espera, dotacio_minima        # noqa: E402
+#Avis: surt problema en importar cues i simulació, no dona error, però surt un missatge d'error, es pot ignorar. 
+#l path està especificat a la línia de dalt
 
 # --- Paràmetres del model (supòsits de treball, no dades reals) -------------
 LLAVOR = 42

@@ -1,0 +1,4 @@
+escenari,infermeria_max,metges_max,cost_eur,pressupost_eur,dins_pressupost,espera_mitjana_min,Z_ponderat_min,limits_incomplerts,nota
+B_constant (dotació mínima constant),4,15,22680.0,15020.0,False,4.229633245507652,6.924782869612503,0,compleix límits amb més cost
+C_FIFO amb la dotació de D,4,16,15010.0,15020.0,True,10.131059413789675,23.732944737859146,27,espera nivell I: 10.13 min (límit 5 min per etapa); metge 05:00 nivell 1
+"C_FIFO (dotació mínima necessària, sense topall C_max)",5,17,16280.0,15020.0,False,5.208516739307058,12.201432731895238,0,C_max real = 4 (triatge) i 20 (metge)
