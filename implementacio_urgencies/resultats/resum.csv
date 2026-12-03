@@ -1,11 +1,11 @@
 escenari,estat,pressupost_eur,demanda_dia,cost_eur,factible,espera_mitjana_min,Z_ponderat_min
-A_base,Referència,15020.0,592.2142857142858,14020.0,False,23.493057870234967,35.51692906938676
+A_base,Referència,15020.0,592.2142857142858,14020.0,False,23.493057870234956,35.516929069386755
 B_constant,The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None),15020.0,592.2142857142858,,,,
 C_FIFO,Sense configuració factible: triatge 11:00,15020.0,592.2142857142858,,,,
-D_optimitzat,Òptim,15020.0,592.2142857142858,15010.0,True,10.131059413789675,16.887796898362154
+D_optimitzat,Òptim,15020.0,592.2142857142858,15010.0,True,10.131059413789668,16.887796898362147
 E_demanda_10,Sense configuració factible: triatge 11:00,15020.0,651.4357142857143,,,,
-F_demanda_20,"Sense configuració factible: triatge 10:00, triatge 11:00",15020.0,710.6571428571427,,,,
+F_demanda_20,"Sense configuració factible: triatge 10:00, triatge 11:00",15020.0,710.6571428571428,,,,
 G_pressupost_menys_10,The problem is infeasible. (HiGHS Status 8: model_status is Infeasible; primal_status is None),13518.0,592.2142857142858,,,,
-H_pressupost_mes_10,Òptim,16522.0,592.2142857142858,16510.0,True,4.7260455403721995,8.406277439263098
-I_servei_mes_rapid,Òptim,15020.0,592.2142857142858,15015.0,True,3.994074058114495,7.300278841044476
-J_mateix_cost_base,Òptim,14020.0,592.2142857142858,14020.0,True,23.968715849087243,36.02501706534671
+H_pressupost_mes_10,Òptim,16522.0,592.2142857142858,16510.0,True,4.726045540372198,8.406277439263096
+I_servei_mes_rapid,Òptim,15020.0,592.2142857142858,15015.0,True,3.9940740581144936,7.3002788410444746
+J_mateix_cost_base,Òptim,14020.0,592.2142857142858,14020.0,True,23.96871584908721,36.025017065346674
