@@ -1,0 +1,732 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[catalan]{babel}
+\usepackage{textcomp}
+\usepackage{newunicodechar}
+\newunicodechar{·}{\textperiodcentered} % evita que "l·l" surti malament
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{eurosym}
+\usepackage{microtype}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=blue, urlcolor=blue]{hyperref}
+
+\begin{document}
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    {\Large \textsc{Enginyeria de Dades i Optimització} \par}
+    \vspace{1.5cm}
+    
+    % Títol principal
+    {\huge \textbf{Optimització de l'assignació de professionals al Servei d'Urgències de l'Hospital Universitari Vall d'Hebron} \par}
+    \vspace{0.8cm}
+    
+    % Subtítol
+    {\large \textit{Modelatge mitjançant Teoria de Cues $M/M/c$ amb prioritats i Programació Lineal Entera} \par}
+    
+    \vspace{2.5cm}
+    
+    % Bloc d'autors (Grup 9)
+    {\large \textbf{Grup 9} \par}
+    \vspace{0.4cm}
+    \begin{tabular}{@{}ll@{}}
+        Elsa Alías González & (NIU: 1751576) \\
+        Gemma Sorigué       & (NIU: 1751688) \\
+        Amal Sousan         & (NIU: 1744606) \\
+        Carlota Lleal       & (NIU: 1751374) \\
+    \end{tabular}
+    
+    \vfill
+    {\large \today \par}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+\section{Introducció i contextualització}
+
+\subsection{Context i motivació}
+Els serveis d'urgències hospitalàries operen sota una demanda altament variable al llarg del dia, amb pacients que presenten quadres clínics i nivells de gravetat molt heterogenis. Aquesta dinàmica exigeix una gestió precisa dels recursos humans per garantir una atenció immediata als casos crítics sense col·lapsar la resta del servei.
+
+Quan la dotació de personal no s'ajusta a les fluctuacions horàries d'arribada, es generen colls d'ampolla que disparen els temps d'espera i comprometen la qualitat assistencial. Aquest projecte aborda aquest repte prenent com a cas d'estudi el Servei d'Urgències de l'Hospital Universitari Vall d'Hebron, un dels centres de referència amb més volum assistencial de Catalunya. L'objectiu és aportar una eina quantitativa que permeti dimensionar la plantilla de manera eficient, prioritzant la seguretat clínica dels pacients més greus dins les restriccions pressupostàries i operatives del centre.
+
+\subsection{Descripció del problema}
+El flux assistencial al Servei d'Urgències de Vall d'Hebron s'inicia amb l'arribada i el registre administratiu del pacient, segueix amb el triatge d'infermeria i continua amb la primera valoració mèdica, les proves diagnòstiques i la resolució clínica (alta o ingrés).
+
+El triatge constitueix l'eix vertebrador d'aquest circuit: el personal d'infermeria avalua cada pacient i el classifica en un dels cinc nivells de gravetat establerts. Aquesta categorització trenca l'ordre d'arribada convencional (FIFO) i imposa un sistema de prioritats estrictes basat en el risc vital. En conseqüència, el problema central consisteix a determinar la distribució òptima de professionals per franja horària i etapa assistencial per absorbir una demanda no estacionària i multiclasse, complint els llindars d'espera mitjana establerts per a cada nivell de gravetat.
+
+\subsection{Objectius del projecte}
+\label{sec:objectius}
+L'objectiu principal d'aquest treball és desenvolupar un model matemàtic d'optimització que determini el nombre òptim de professionals necessaris a cada franja horària per minimitzar el temps d'espera ponderat per gravetat dels pacients d'Urgències de Vall d'Hebron.
+
+Per assolir aquesta fita, s'estableixen els següents objectius específics:
+\begin{itemize}
+    \item \textbf{Caracteritzar el procés assistencial:} Identificar les etapes crítiques del flux de pacients i modelitzar la distribució horària de les arribades segons el nivell de triatge.
+    \item \textbf{Modelitzar la congestió:} Aplicar la teoria de cues amb prioritats per quantificar els temps d'espera esperats en funció de la demanda i de la capacitat assignada.
+    \item \textbf{Formular el model d'optimització:} Construir un problema de programació lineal entera que integri els criteris de prioritat clínica i les restriccions operatives del servei.
+    \item \textbf{Implementar i validar la solució:} Desenvolupar un entorn de resolució en Python que permeti obtenir l'assignació òptima de manera eficient i verificar-ne la coherència matemàtica.
+    \item \textbf{Avaluar l'impacte operatiu:} Comparar la solució optimitzada amb escenaris de referència i executar una anàlisi de sensibilitat davant variacions de pressupost, demanda i temps de servei.
+\end{itemize}
+
+\subsection{Abast del projecte}
+El campus de Vall d'Hebron integra quatre àrees d'urgències diferenciades: General, Infantil, Dona i Traumatologia. Per garantir l'homogeneïtat dels circuits clínics i dels criteris de priorització, aquest estudi se centra exclusivament en les \textbf{Urgències Generals d'adults} de l'Hospital General.
+
+Pel que fa a l'arquitectura del model, l'anàlisi acota les dues primeres etapes del procés assistencial: el \textbf{triatge d'infermeria} i la \textbf{primera visita mèdica}. Aquesta delimitació permet aïllar la porta d'entrada i el principal filtre clínic del servei, establint una base metodològica sòlida i escalable a etapes posteriors com el diagnòstic o l'observació.
+
+\section{Revisió de la literatura}
+
+\subsection{Planificació de recursos als serveis d'urgències hospitalàries}
+La saturació dels serveis d'urgències hospitalàries (SUH) és un problema habitual que afecta directament la qualitat assistencial, la seguretat dels pacients i el desgast dels professionals \cite{hoot2008}. A diferència d'altres àrees de l'hospital on les visites es poden programar, a urgències la demanda canvia constantment al llarg del dia i els pacients arriben amb graus de gravetat molt diversos \cite{green2006}.
+
+En l'àmbit de l'optimització aplicada a la salut, la gestió del personal es divideix habitualment en dues fases: primer es calcula quants professionals fan falta a cada hora per garantir una bona atenció (\textit{dimensionament}), i després s'assignen els torns concrets a cada treballador (\textit{planificació de torns}) \cite{defraeye2016}. Diversos estudis demostren que adaptar el nombre de professionals a les hores de més afluència permet reduir molt els temps d'espera sense haver d'augmentar el pressupost total \cite{green2006, lakshmi2013}.
+
+\subsection{Teoria de cues aplicada al flux de pacients i prioritats}
+La teoria de cues s'ha fet servir durant dècades per estudiar els colls d'ampolla als hospitals, ja que permet calcular de manera matemàtica quant haurà d'esperar un pacient segons la demanda i el personal disponible \cite{lakshmi2013}. En aquest sentit, Green et al.\ (2006) van demostrar que dividir el dia en franges horàries independents i aplicar-hi models $M/M/c$ (el que s'anomena enfocament \textit{SIPP}, per les seves sigles en anglès) és molt útil per calcular quants metges calen a cada hora a urgències \cite{green2006}.
+
+Tot i això, els models bàsics que atenen els pacients per estricte ordre d'arribada (FIFO) no reflecteixen el funcionament real d'un servei d'urgències, on el triatge decideix qui passa abans segons el risc vital. Per solucionar-ho, es fan servir models de cues amb prioritats, plantejats inicialment per Cobham (1954), en què els pacients es classifiquen per nivells de gravetat i s'atenen de manera no preemptiva ---és a dir, si arriba un pacient greu, tindrà preferència sobre la cua, però no s'interromp una visita que ja ha començat \cite{cobham1954}. Treballs posteriors apliquen aquestes cues multiclasse amb prioritats per avaluar com els canvis en la plantilla afecten de manera diferenciada els casos crítics i els més lleus \cite{cochran2009, vanbrabant2019}.
+
+\subsection{Optimització de recursos mitjançant Programació Lineal Entera (ILP)}
+Quan es volen combinar les fórmules de teoria de cues amb un model d'optimització, sorgeix una dificultat tècnica: les equacions per calcular els temps d'espera (com la d'Erlang C) no són lineals respecte al nombre de professionals $c$, fet que complica trobar la millor solució global \cite{ingolfsson2010}. Per esquivar aquest problema, la literatura opta per precalcular els temps d'espera per a cada nombre possible de treballadors i utilitzar variables binàries per escollir la millor opció dins d'un problema de Programació Lineal Entera (ILP) o Mixta (MILP) \cite{ingolfsson2010, feldman2008}.
+
+Autors com Izady i Worthington (2012) o Defraeye i Van Nieuwenhuyse (2016) assenyalen que unir els models analítics de cues amb la programació entera permet resoldre problemes complexos en pocs segons \cite{defraeye2016, izady2012}. A més, aquesta estratègia facilita molt afegir condicions pràctiques del dia a dia de l'hospital, com ara no superar un pressupost màxim o evitar canvis bruscos en el nombre de professionals d'una hora per l'altra \cite{defraeye2016, izady2012}.
+
+\subsection{Posicionament del model proposat}
+Tot i que alguns treballs fan servir simulacions per ordinador molt detallades (com la Simulació d'Esdeveniments Discrets) o optimització estocàstica per captar com s'acumulen els pacients d'una hora a l'altra \cite{defraeye2016, saghafian2015}, aquests mètodes requereixen molt temps de càlcul i dificulten provar molts escenaris diferents. En aquest treball la simulació d'esdeveniments discrets no s'utilitza per optimitzar, sinó únicament per contrastar i validar els resultats del model analític (Secció~\ref{sec:simulacio}).
+
+Per aquest motiu, en aquest projecte s'ha escollit una solució intermèdia que equilibra precisió i rapidesa de càlcul, combinant:
+\begin{enumerate}
+    \item Un model de cues $M/M/c$ amb prioritats no preemptives aplicat hora a hora, que permet estimar els temps d'espera diferenciats per als cinc nivells de gravetat clínica.
+    \item Un model de Programació Lineal Entera (ILP) que decideix quants professionals cal assignar simultàniament a dues etapes clau (el triatge d'infermeria i la primera visita mèdica), respectant el pressupost, l'espai disponible i l'estabilitat dels torns.
+\end{enumerate}
+
+\section{Model matemàtic}
+\label{sec:model}
+
+\subsection{Marc clínic i descripció general del model}
+El model matemàtic proposat té com a objectiu dimensionar el personal del Servei d'Urgències Generals d'adults de l'Hospital Universitari Vall d'Hebron, determinant el nombre òptim de professionals en cada franja horària per minimitzar el temps d'espera mitjà ponderat dels pacients.
+
+El funcionament assistencial s'estructura a partir de la classificació de pacients en cinc nivells de gravetat. Històricament, Vall d'Hebron va implantar el Model Andorrà de Triatge (MAT), vinculat al Programa d'Ajuda al Triatge (PAT), i s'emmarca dins l'estàndard del Sistema Estructurat de Triatge (SET) de CatSalut:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Nivell} & \textbf{Classificació} & \textbf{Característiques clíniques} \\ \midrule
+\textbf{I} & Reanimació & Risc vital imminent. Atenció immediata. \\
+\textbf{II} & Emergència & Risc de deteriorament vital. \\
+\textbf{III} & Urgent & Situació clínica que requereix valoració prioritària. \\
+\textbf{IV} & Menys Urgent & Situació estable i de menor gravetat. \\
+\textbf{V} & No Urgent & Problemes de baixa gravetat o banals. \\ \bottomrule
+\end{tabular}
+\caption{Nivells de classificació del sistema de triatge hospitalari.}
+\label{tab:triatge}
+\end{table}
+
+El model analitza dues etapes assistencials consecutives: el triatge d'infermeria ($s=1$) i la primera visita mèdica ($s=2$), dividint l'horitzó diari en 24 franges horàries d'una hora. La metodologia acobla un model de cues $M/M/c$ amb prioritats no preemptives —que precalcula els temps d'espera esperats per a cada possible dotació de personal— amb un problema de programació lineal entera que selecciona la configuració òptima.
+
+\subsection{Conjunts i índexs}
+Es defineixen els conjunts següents:
+\begin{itemize}
+    \item $t \in T = \{1, \dots, 24\}$: franges horàries d'una hora al llarg del dia.
+    \item $s \in S = \{1, 2\}$: etapes assistencials, on $s = 1$ correspon al triatge d'infermeria i $s = 2$ a la primera visita mèdica.
+    \item $k \in K = \{1, \dots, 5\}$: nivells de gravetat clínica, ordenats de major prioritat ($k = 1$) a menor prioritat ($k = 5$).
+    \item $c \in \{1, \dots, C_s\}$: nombre possible de professionals simultanis assignats a l'etapa $s$.
+\end{itemize}
+
+\subsection{Paràmetres}
+Els paràmetres d'entrada del model es detallen a la Taula~\ref{tab:parametres}:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}llc@{}}
+\toprule
+\textbf{Símbol} & \textbf{Significat} & \textbf{Unitats} \\ \midrule
+$\Lambda$ & Nombre mitjà d'arribades diàries de pacients & pacients/dia \\
+$\pi_t$ & Proporció d'arribades diàries a la franja horària $t$ & adimensional \\
+$\lambda_t$ & Taxa mitjana d'arribada de pacients a la franja $t$ ($\lambda_t = \Lambda \cdot \pi_t$) & pacients/h \\
+$p_k$ & Proporció renormalitzada de pacients del nivell de gravetat $k$ & adimensional \\
+$\lambda_{t,k}$ & Taxa d'arribada de pacients de nivell $k$ a la franja $t$ ($\lambda_{t,k} = \lambda_t \cdot p_k$) & pacients/h \\
+$\mu_s$ & Taxa mitjana de servei per professional a l'etapa $s$ & pacients/h \\
+$w_k$ & Pes de ponderació clínica associat al nivell de gravetat $k$ & adimensional \\
+$\kappa_s$ & Cost per professional i hora a l'etapa $s$ & \euro{}/professional-h \\
+$B$ & Pressupost màxim diari disponible per a personal & \euro{}/dia \\
+$W_k^{\max}$ & Temps màxim d'espera mitjà admissible per al nivell $k$ en cada etapa & h \\
+$C_s$ & Capacitat màxima de professionals simultanis a l'etapa $s$ & professionals \\
+$\Delta_s$ & Variació màxima admissible de professionals entre dues franges consecutives & professionals \\ \bottomrule
+\end{tabular}
+\caption{Paràmetres del model matemàtic.}
+\label{tab:parametres}
+\end{table}
+
+La demanda diària es basa en les dades públiques d'activitat hospitalària (216\,252 urgències anuals):
+\begin{equation}
+\Lambda \approx \frac{216\,252}{365} \approx 592{,}47 \text{ pacients/dia}
+\label{eq:lambda}
+\end{equation}
+
+En la formulació, $\lambda_t=\Lambda\cdot\pi_t$ és la taxa teòrica. A la implementació, el model d'optimització utilitza la taxa \emph{observada} $\hat\lambda_t$, és a dir, la mitjana de les arribades de cada franja en els 28 dies de dades sintètiques (Secció~\ref{sec:dades}); la diferència entre ambdues té conseqüències sobre l'escenari de referència, que s'analitzen a la Secció~\ref{sec:resultats}.
+
+La distribució horària $\pi_t$ compleix $\sum_{t=1}^{24} \pi_t = 1$. Pel que fa als nivells de triatge, atès que les dades públiques inclouen un 2,8\% d'episodis sense nivell assignat (Nivell I: 0,3\%; Nivell II: 3,3\%; Nivell III: 31,5\%; Nivell IV: 51,6\%; Nivell V: 10,5\%), les proporcions es renormalitzen sobre el 97,2\% classificat perquè sumin la unitat:
+\begin{equation}
+p_k = \frac{p_k^{\text{original}}}{0{,}972} \quad \forall k \in K, \qquad \text{amb} \quad \sum_{k=1}^{5} p_k = 1
+\label{eq:pk}
+\end{equation}
+
+Finalment, els pesos $w_k$ estableixen la jerarquia clínica dins de la funció objectiu:
+\begin{equation}
+w_1 \ge w_2 \ge w_3 \ge w_4 \ge w_5 > 0
+\label{eq:pesos}
+\end{equation}
+
+\subsection{Càlcul dels temps d'espera: model de cues \texorpdfstring{$M/M/c$}{M/M/c} amb prioritats}
+Per a cada etapa $s$, franja horària $t$ i dotació de $c$ professionals, s'avalua un sistema de cues $M/M/c$ amb prioritats no preemptives. Es defineix la càrrega de trànsit oferta $a_{s,t}$ i la utilització acumulada $\sigma_{s,t,k}$ fins al nivell de prioritat $k$ com:
+\begin{equation}
+a_{s,t} = \frac{\lambda_t}{\mu_s}, \qquad \sigma_{s,t,k} = \frac{\sum_{i=1}^{k} \lambda_{t,i}}{c \mu_s} \quad (\text{amb } \sigma_{s,t,0} = 0)
+\label{eq:asigma}
+\end{equation}
+
+La probabilitat que un pacient que arriba al sistema hagi d'esperar en cua es calcula mitjançant la fórmula d'Erlang C:
+\begin{equation}
+C(c, a_{s,t}) = \frac{\dfrac{a_{s,t}^c}{c! \left(1 - \dfrac{a_{s,t}}{c}\right)}}{\sum_{n=0}^{c-1} \dfrac{a_{s,t}^n}{n!} + \dfrac{a_{s,t}^c}{c! \left(1 - \dfrac{a_{s,t}}{c}\right)}}
+\label{eq:erlangc}
+\end{equation}
+
+Aplicant l'expressió de Cobham per a cues multiservidor amb prioritats no preemptives \cite{cobham1954}, el temps mitjà d'espera en cua $W_{s,t,k,c}$ per a un pacient del nivell $k$ és:
+\begin{equation}
+W_{s,t,k,c} = \frac{C(c, a_{s,t})}{c \mu_s \left(1 - \sigma_{s,t,k-1}\right)\left(1 - \sigma_{s,t,k}\right)}
+\label{eq:cobham}
+\end{equation}
+
+Per garantir l'estabilitat de la cua i el compliment dels estàndards màxims d'espera clínica, es defineix prèviament el conjunt de configuracions factibles $F_{s,t}$ per a cada parell $(s,t)$:
+\begin{equation}
+F_{s,t} = \left\{ c \in \{1, \dots, C_s\} : c\mu_s > \lambda_t \;\land\; W_{s,t,k,c} \le W_k^{\max} \;\forall k \in K \right\}
+\label{eq:Fst}
+\end{equation}
+
+Els valors $W_{s,t,k,c}$ per a tot $c \in F_{s,t}$ es calculen abans de l'optimització i actuen com a paràmetres constants del problema lineal.
+
+\subsection{Variables de decisió}
+Es defineix la variable de decisió binària principal:
+\begin{equation}
+x_{s,t,c} \in \{0, 1\} \quad \forall s \in S, \; \forall t \in T, \; \forall c \in F_{s,t}
+\label{eq:x}
+\end{equation}
+on $x_{s,t,c} = 1$ si s'assignen exactament $c$ professionals a l'etapa $s$ durant la franja $t$, i $0$ en cas contrari. De manera auxiliar, el nombre efectiu de professionals assignats s'expressa com:
+\begin{equation}
+n_{s,t} = \sum_{c \in F_{s,t}} c \cdot x_{s,t,c} \quad \forall s \in S, \; \forall t \in T
+\label{eq:n}
+\end{equation}
+
+\subsection{Funció objectiu}
+L'objectiu és minimitzar el temps d'espera mitjà diari per pacient ponderat segons la gravetat clínica al llarg de les dues etapes assistencials:
+\begin{equation}
+\min Z = \frac{1}{\sum_{t \in T} \lambda_t} \sum_{t \in T} \sum_{s \in S} \sum_{c \in F_{s,t}} \left( \sum_{k \in K} w_k \lambda_{t,k} W_{s,t,k,c} \right) x_{s,t,c}
+\label{eq:Z}
+\end{equation}
+La divisió per la demanda diària total $\sum_{t \in T} \lambda_t$ normalitza l'indicador en hores d'espera ponderades per pacient.
+
+\subsection{Restriccions del model}
+El problema d'optimització està subjecte al conjunt de restriccions següent:
+
+\begin{enumerate}
+    \item \textbf{Selecció única de configuració:} A cada etapa i franja horària s'ha d'escollir una única dotació de personal dins del conjunt factible:
+    \begin{equation}
+    \sum_{c \in F_{s,t}} x_{s,t,c} = 1 \quad \forall s \in S, \; \forall t \in T
+    \label{eq:unica}
+    \end{equation}
+
+    \item \textbf{Restricció pressupostària:} El cost total de les hores-professional assignades durant les 24 hores no pot excedir el pressupost diari $B$:
+    \begin{equation}
+    \sum_{s \in S} \sum_{t \in T} \kappa_s n_{s,t} \le B
+    \label{eq:pressupost}
+    \end{equation}
+
+    \item \textbf{Continuïtat cíclica del personal:} Per evitar fluctuacions operatives brusques entre hores consecutives (incloent-hi la transició nocturna entre $t=24$ i $t=1$, de manera que $t-1$ per a $t=1$ correspon a $t=24$), s'imposa:
+    \begin{align}
+    n_{s,t} - n_{s,t-1} &\le \Delta_s \quad \forall s \in S, \; \forall t \in T \label{eq:cont1} \\
+    n_{s,t-1} - n_{s,t} &\le \Delta_s \quad \forall s \in S, \; \forall t \in T \label{eq:cont2}
+    \end{align}
+
+    \item \textbf{Naturalesa de les variables:}
+    \begin{equation}
+    x_{s,t,c} \in \{0, 1\} \quad \forall s \in S, \; \forall t \in T, \; \forall c \in F_{s,t}
+    \label{eq:bin}
+    \end{equation}
+\end{enumerate}
+
+Les condicions d'estabilitat ($c\mu_s > \lambda_t$), capacitat física ($c \le C_s$) i temps màxim d'espera ($W_{s,t,k,c} \le W_k^{\max}$) queden garantides implícitament mitjançant la definició dels conjunts $F_{s,t}$. Si $F_{s,t} = \emptyset$ per a algun parell $(s,t)$, el problema esdevé infactible.
+
+\subsection{Hipòtesis i simplificacions}
+\label{sec:hipotesis}
+Per formular el model matemàtic de manera tractable, s'estableixen les hipòtesis següents:
+\begin{itemize}
+    \item \textbf{Règim estacionari per franja horària (SIPP):} Cada franja d'una hora s'analitza com un sistema independent amb taxa d'arribada constant, sense modelitzar explícitament l'acumulació de pacients pendents entre franges consecutives \cite{green2006}.
+    \item \textbf{Procés markovià:} Les arribades segueixen un procés de Poisson no homogeni a trossos i els temps d'atenció es distribueixen exponencialment amb una taxa comuna $\mu_s$ dins de cada etapa, independentment del nivell de gravetat.
+    \item \textbf{Acoblament seqüencial:} El triatge i la primera visita mèdica es tracten com dues cues independents acoblades en sèrie, assumint que la sortida del triatge alimenta la visita mèdica amb la mateixa taxa horària $\lambda_t$.
+    \item \textbf{Classificació prèvia i tractament del Nivell I:} Tot i que el nivell de gravetat es determina formalment durant el triatge ($s=1$), s'assumeix coneguda la distribució de probabilitat $p_k$ des de l'entrada al sistema per avaluar el rendiment de l'etapa. Així mateix, malgrat que a la pràctica clínica els pacients de Nivell I reben atenció immediata sense cua, es mantenen dins del model amb un pes elevat ($w_1$) per garantir capacitat de resposta immediata.
+    \item \textbf{Dades sintètiques calibrades:} Els perfils horaris i paràmetres operatius es defineixen a partir de dades públiques agregades, tenint caràcter il·lustratiu.
+\end{itemize}
+
+\subsection{Validació teòrica del model}
+\label{sec:validacio_teorica}
+Per verificar la coherència matemàtica de la formulació abans de l'experimentació, s'estableixen quatre comprovacions teòriques:
+\begin{itemize}
+    \item \textbf{Cas d'una única classe:} Quan tots els pacients pertanyen al mateix nivell de prioritat, l'expressió del temps d'espera coincideix exactament amb la fórmula clàssica del model $M/M/c$ amb disciplina FIFO.
+    \item \textbf{Llei de conservació de Kleinrock:} L'espera mitjana ponderada per les proporcions de cada classe coincideix amb l'espera del sistema equivalent sense prioritats ($\sum_{k=1}^5 p_k W_{s,t,k,c} = W_{s,t,\text{FIFO},c}$). Aquesta igualtat es compleix perquè la taxa de servei $\mu_s$ és comuna a tots els nivells (Secció~\ref{sec:hipotesis}).
+    \item \textbf{Monotonia respecte als recursos:} L'increment del nombre de professionals $c$ redueix o manté els temps d'espera esperats en tots els nivells.
+    \item \textbf{Factibilitat estricta:} Totes les configuracions seleccionades satisfan simultàniament les condicions d'estabilitat, capacitat màxima i límit clínic d'espera.
+\end{itemize}
+Addicionalment, la solució òptima es contrastarà amb dos escenaris de referència: una dotació constant de personal al llarg del dia amb el mateix pressupost i un model equivalent sense prioritats entre nivells de gravetat (escenaris B i C, Secció~\ref{sec:escenaris}).
+
+\clearpage
+\section{Implementació en Python}
+
+\subsection{Estructura general i fluxos d'execució}
+\label{sec:estructura}
+
+El model matemàtic de la Secció~\ref{sec:model} s'ha implementat en Python~3 amb les llibreries NumPy i pandas (càlcul numèric i tractament de dades), SciPy (resolució del MILP amb el solver HiGHS, matrius disperses i estadística) i Matplotlib (gràfics). El codi se separa en dues carpetes: \texttt{dades\_urgencies}, que conté la generació del conjunt de dades sintètiques i els fitxers CSV resultants, i \texttt{implementacio\_urgencies}, que conté el model, la simulació i les anàlisis. La Taula~\ref{tab:fitxers} resumeix la funció de cada fitxer.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lp{10.2cm}@{}}
+\toprule
+\textbf{Fitxer} & \textbf{Funció} \\
+\midrule
+\texttt{genera\_dades.py} & Genera les arribades sintètiques i escriu els cinc CSV de dades. Verifica que el MILP té alguna solució factible. \\
+\texttt{cues.py} & Teoria de cues: temps d'espera amb prioritats (\texttt{espera}) i dotació mínima (\texttt{dotacio\_minima}). No llegeix cap fitxer. \\
+\texttt{simulacio.py} & Generació d'arribades i simulació d'esdeveniments discrets de les dues etapes. No llegeix cap fitxer. \\
+\texttt{optimitzacio.py} & Llegeix els CSV, construeix els conjunts factibles, resol el MILP i avalua els deu escenaris (A--J). \\
+\texttt{analisi\_resultats.py} & Gràfics, sensibilitat al pressupost i a la demanda, i validació matemàtica. \\
+\texttt{analisi\_simulacio.py} & Compara el model analític amb la simulació (20 rèpliques, IC al 95\%). \\
+\texttt{analisi\_robustesa.py} & Pla òptim fix sota canvis de demanda, altres mostres de demanda, escenaris B i C amb valors numèrics, capacitat de triatge i règim estacionari. \\
+\bottomrule
+\end{tabular}
+\caption{Fitxers de la implementació.}
+\label{tab:fitxers}
+\end{table}
+
+L'execució segueix un ordre fix, ja que cada pas llegeix fitxers que genera l'anterior:
+\begin{enumerate}
+  \item \texttt{genera\_dades.py}: genera les dades sintètiques (llavor 42).
+  \item \texttt{analisi\_resultats.py}: executa el model (\texttt{optimitzacio.main()}) i després els gràfics, les sensibilitats i la validació.
+  \item \texttt{analisi\_simulacio.py}: simula els escenaris A, J i D i els compara amb els valors analítics.
+  \item \texttt{analisi\_robustesa.py}: experiments de robustesa i de refinament de paràmetres.
+\end{enumerate}
+Una decisió de disseny important és que la fórmula de l'espera i la simulació existeixen una sola vegada (\texttt{cues.py} i \texttt{simulacio.py}) i són importades pels altres fitxers. Inicialment ambdues estaven duplicades, cosa que obligava a mantenir dues còpies coherents. Després de la reorganització es va comprovar que tots els fitxers de sortida eren idèntics als anteriors.
+
+\subsection{Generació i tractament de dades sintètiques}
+\label{sec:dades}
+
+No es va poder disposar de registres reals d'urgències: es van sol·licitar dades anonimitzades a diversos centres hospitalaris i no es va obtenir resposta. Amb l'autorització de la professora, es va generar un conjunt de dades sintètiques a partir de la demanda diària de l'Equació~\eqref{eq:lambda} i de les proporcions de triatge renormalitzades de l'Equació~\eqref{eq:pk}. El volum anual es va adoptar com a hipòtesi, sense poder confirmar que correspongui exclusivament a Urgències Generals d'adults.
+
+El perfil horari $\pi_t$ és sintètic: es defineixen 24 pesos relatius, amb mínim a la matinada i màxim a les 11:00, que es normalitzen perquè sumin 1. Per a cadascun dels 28 dies simulats i cada franja $t$, el nombre d'arribades es treu d'una distribució de Poisson de mitjana $\lambda_t=\Lambda\pi_t$; el nivell de triatge es treu d'una distribució multinomial amb probabilitats $p_k$, i els temps de servei de triatge i de primera visita són exponencials de mitjana $1/\mu_s$. S'utilitza la llavor aleatòria 42, de manera que el conjunt és reproduïble. Resulten 16\,582 episodis (592,21 pacients/dia de mitjana).
+
+El model d'optimització no utilitza directament $\lambda_t=\Lambda\pi_t$, sinó la \emph{taxa observada} en aquesta mostra, $\hat\lambda_t=\frac{1}{28}\sum_{d=1}^{28}N_{d,t}$. Aquesta diferència és rellevant: el pla base es va construir amb la taxa teòrica i, avaluat amb la taxa observada, incompleix per poc un límit (escenari A, Secció~\ref{sec:resultats}). La Taula~\ref{tab:valors} recull els valors numèrics adoptats.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Paràmetre} & \textbf{Triatge ($s=1$)} & \textbf{Visita mèdica ($s=2$)} & \textbf{Unitats} \\
+\midrule
+Taxa de servei $\mu_s$ & 12 (5 min) & 3 (20 min) & pacients/h \\
+Capacitat màxima $C_s$ & 4 & 20 & professionals \\
+Cost $\kappa_s$ & 30 & 55 & \euro{}/professional-h \\
+Variació màxima $\Delta_s$ & 1 & 3 & professionals \\
+\midrule
+\multicolumn{4}{@{}l}{Pesos $w_k$ (nivells I--V): 10, 5, 3, 2, 1} \\
+\multicolumn{4}{@{}l}{Límits d'espera mitjana $W^{\max}_k$: 5, 15, 60, 120, 240 min} \\
+\multicolumn{4}{@{}l}{Proporcions $p_k$ (\%): 0,31; 3,40; 32,41; 53,09; 10,80} \\
+\multicolumn{4}{@{}l}{Pressupost $B=15\,020$~\euro{}/dia (cost de la dotació base, 14\,020~\euro{}, més un marge de 1\,000~\euro{})} \\
+\bottomrule
+\end{tabular}
+\caption{Valors numèrics dels paràmetres del model. Són supòsits de treball, no prescripcions clíniques ni dades de l'hospital.}
+\label{tab:valors}
+\end{table}
+
+La dotació base (escenari A) es calcula com la dotació mínima que compleix els límits d'espera a cada hora, ajustada a l'alça fins que la variació entre hores consecutives (incloent-hi la transició de les 23:00 a les 00:00) no supera $\Delta_s$. Aquest càlcul és la funció \texttt{dotacio\_minima} de \texttt{cues.py}, i s'utilitza també per obtenir el pressupost mínim factible. El pressupost es fixa en el cost d'aquesta dotació més 1\,000~\euro{}.
+
+\subsection{Implementació del model de cues}
+
+La funció \texttt{espera(l, c, mu, p, prioritats)} de \texttt{cues.py} implementa les Equacions~\eqref{eq:asigma}--\eqref{eq:cobham}. Rep la taxa d'arribada, el nombre de professionals, la taxa de servei i les proporcions de cada nivell, i retorna un vector amb l'espera esperada de cada nivell. Tots els càlculs es fan en hores; els resultats s'exporten en minuts. L'argument \texttt{p} es passa de manera explícita, de manera que la funció no depèn de cap variable global.
+
+\begin{quote}
+\small
+\begin{verbatim}
+def espera(l, c, mu, p, prioritats=True):
+    if l >= c * mu:                      # sistema inestable
+        return np.full(len(p), np.inf)
+    a = l / mu                           # càrrega ofertada
+    rho = a / c                          # utilització
+    q = a**c / factorial(c) / (1 - rho)
+    prob_espera = q / (sum(a**n / factorial(n) for n in range(c)) + q)
+    if not prioritats:                   # FIFO
+        return np.full(len(p), prob_espera / (c * mu - l))
+    sigma = np.r_[0, np.cumsum(p) * rho]
+    return prob_espera / (c * mu) / ((1 - sigma[:-1]) * (1 - sigma[1:]))
+\end{verbatim}
+\end{quote}
+
+Si el sistema és inestable, la funció retorna infinit, de manera que la configuració queda descartada. El paràmetre \texttt{prioritats=False} calcula l'espera sota disciplina FIFO (mateixa espera per a tots els nivells), que s'utilitza com a escenari de referència i en les validacions.
+
+\subsection{Conjunts factibles i problema de programació lineal entera}
+
+Per a cada parell (etapa, hora) i cada nombre de professionals $c$ fins a la capacitat màxima, \texttt{configuracions\_factibles} calcula l'espera de cada nivell i només conserva les configuracions que compleixen tots els límits (Equació~\eqref{eq:Fst}), juntament amb el seu coeficient de la funció objectiu. Amb els paràmetres de la Taula~\ref{tab:valors} resulten 342 variables binàries (57 del triatge i 285 de la visita mèdica). Si algun parell (etapa, hora) no té cap configuració factible, el problema es declara infactible sense cridar el solver, i el missatge indica quines hores falten. Les esperes calculades es guarden en memòria (\texttt{lru\_cache}), ja que els escenaris i les sensibilitats repeteixen moltes combinacions.
+
+La funció \texttt{resol} construeix i resol el MILP amb \texttt{scipy.optimize.milp}, que utilitza el solver HiGHS, amb \texttt{mip\_rel\_gap=0} per demanar l'optimalitat exacta. Les restriccions es representen amb una matriu dispersa de 97 files: 48 d'elecció única, 48 de continuïtat cíclica i 1 de pressupost. La Taula~\ref{tab:correspondencia} indica a quin element del codi correspon cada equació del model.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llp{7.2cm}@{}}
+\toprule
+\textbf{Model} & \textbf{Equació} & \textbf{Implementació} \\
+\midrule
+Demanda i proporcions & \eqref{eq:lambda}, \eqref{eq:pk} & \texttt{LAMBDA\_DIA}, \texttt{P\_NIVELL} (\texttt{genera\_dades.py}) \\
+Temps d'espera & \eqref{eq:asigma}--\eqref{eq:cobham} & \texttt{espera} (\texttt{cues.py}) \\
+Conjunt factible $F_{s,t}$ & \eqref{eq:Fst} & \texttt{configuracions\_factibles} \\
+Variables $x_{s,t,c}$, $n_{s,t}$ & \eqref{eq:x}, \eqref{eq:n} & Vector de variables de \texttt{milp}; \texttt{n} es reconstrueix de la solució \\
+Funció objectiu $Z$ & \eqref{eq:Z} & Coeficients \texttt{z} de cada configuració \\
+Elecció única & \eqref{eq:unica} & Primer bloc de files, límits $1\le\cdot\le1$ \\
+Pressupost & \eqref{eq:pressupost} & Última fila, límit superior $B$ \\
+Continuïtat cíclica & \eqref{eq:cont1}, \eqref{eq:cont2} & Una fila per $(s,t)$ amb límits $-\Delta_s\le\cdot\le\Delta_s$ \\
+Binarietat & \eqref{eq:bin} & \texttt{integrality=1}, \texttt{Bounds(0,1)} \\
+\bottomrule
+\end{tabular}
+\caption{Correspondència entre el model matemàtic i el codi.}
+\label{tab:correspondencia}
+\end{table}
+
+Les dues desigualtats \eqref{eq:cont1}--\eqref{eq:cont2} s'han implementat com una sola restricció de rang, $-\Delta_s\le n_{s,t}-n_{s,t-1}\le\Delta_s$, que és equivalent. Un cop obtinguda la solució, el programa comprova amb \texttt{assert} que la dotació compleix la capacitat, el pressupost i la continuïtat.
+
+\subsection{Avaluació d'escenaris}
+\label{sec:escenaris}
+
+La funció \texttt{avalua} calcula, per a una dotació donada, el cost diari, si és factible (límits d'espera, pressupost, capacitat i continuïtat), l'espera mitjana per pacient i el valor de la funció objectiu:
+\begin{equation}
+\overline{W}=\frac{\sum_{t,s,k}\lambda_{t,k}\,W_{s,t,k,n_{s,t}}}{\sum_t\lambda_t},
+\qquad
+Z=\frac{\sum_{t,s,k}w_k\,\lambda_{t,k}\,W_{s,t,k,n_{s,t}}}{\sum_t\lambda_t}
+\label{eq:avalua}
+\end{equation}
+$Z$ es calcula en hores i s'exporta en minuts ponderats per pacient; no es divideix per la suma dels pesos. L'avaluació és la mateixa per a tots els escenaris, de manera que són comparables. Els escenaris es defineixen a la Taula~\ref{tab:escenaris}. El que es compara a cada escenari és la dotació; en el cas de l'escenari A no es resol cap optimització, sinó que s'avalua la dotació base.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}cp{11.2cm}@{}}
+\toprule
+\textbf{Escenari} & \textbf{Definició} \\
+\midrule
+A & Dotació base, només avaluada (referència). \\
+B & Dotació constant al llarg del dia ($\Delta_s=0$). \\
+C & Sense prioritats (FIFO). \\
+D & Model optimitzat amb prioritats i pressupost $B$. \\
+E, F & Demanda +10\% i +20\%. \\
+G, H & Pressupost $-10\%$ i $+10\%$. \\
+I & Temps de servei $-10\%$ ($\mu_s'=\mu_s/0{,}9$). \\
+J & Optimització amb el mateix cost que la dotació base (14\,020~\euro{}). \\
+\bottomrule
+\end{tabular}
+\caption{Escenaris experimentals.}
+\label{tab:escenaris}
+\end{table}
+
+Els escenaris sense solució es deixen sense valors numèrics, en comptes d'imputar-n'hi. Per això \texttt{analisi\_robustesa.py} afegeix versions de B i C amb valors: la dotació constant mínima que compleix els límits i la dotació de D avaluada sense prioritats.
+
+\subsection{Validació matemàtica de la implementació}
+
+Per comprovar que el codi implementa correctament la formulació, es van fer les proves de la Secció~\ref{sec:validacio_teorica} sobre totes les configuracions estables:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lp{9cm}@{}}
+\toprule
+\textbf{Comprovació} & \textbf{Resultat} \\
+\midrule
+Llei de conservació, $\sum_k p_kW_k=W_{\mathrm{FIFO}}$ & Correcta en 352 configuracions estables; error màxim inferior a $10^{-13}$~h. \\
+Monotonia respecte de $c$ & Correcta: més professionals no augmenten cap espera. \\
+Una sola classe & La fórmula de prioritats coincideix amb $M/M/c$ clàssic (exemple $\lambda=10$, $c=2$, $\mu=12$). \\
+Pressupost mínim factible & 13\,935~\euro{}/dia, obtingut de \texttt{dotacio\_minima}; el MILP és infactible per sota d'aquest valor. \\
+Règim estacionari & La simulació amb $\lambda$ i $c$ constants coincideix amb la fórmula en 29 de 30 comparacions dins de l'IC al 95\% (3 hores, 2 etapes, 5 nivells). \\
+\bottomrule
+\end{tabular}
+\caption{Validació de la implementació.}
+\label{tab:validacio}
+\end{table}
+
+L'última prova valida alhora la fórmula i el simulador. Que 29 de 30 comparacions quedin dins de l'interval és el que s'espera estadísticament, ja que amb 30 intervals al 95\% és normal que un quedi fora. Aquestes comprovacions mostren la coherència interna del model i del codi, però no constitueixen una validació clínica ni empírica: les dades són sintètiques i es generen amb els mateixos supòsits (Poisson i exponencials) que fa servir el model.
+
+\subsection{Simulació d'esdeveniments discrets}
+\label{sec:simulacio}
+
+El model analític assumeix règim estacionari a cada hora. Per contrastar-ne els resultats amb un comportament en què les cues s'arrosseguen d'una hora a la següent, \texttt{simulacio.py} implementa una simulació d'esdeveniments discrets de les dues etapes en sèrie:
+\begin{itemize}
+  \item Cada etapa és una cua de prioritat no preemptiva. Els pacients es guarden en un munt (\texttt{heapq}) ordenat per nivell de triatge i, dins del mateix nivell, per ordre d'arribada.
+  \item La dotació canvia a cada hora. Si baixa, els serveis en curs no es cancel·len: el professional acaba l'atenció que ha començat.
+  \item La sortida del triatge és l'entrada de la primera visita mèdica.
+  \item La simulació comença buida, sense període d'escalfament, i es coneix el nivell de triatge des de l'arribada (simplificació del model).
+\end{itemize}
+
+\texttt{analisi\_simulacio.py} simula els escenaris A, J i D amb 20 rèpliques de 28 dies (llavors 42 a 61) i calcula la mitjana i l'interval de confiança al 95\% (\emph{t} de Student) de l'espera per etapa i nivell. Dins de cada rèplica, els tres escenaris veuen exactament els mateixos pacients, de manera que les diferències entre escenaris no són soroll de mostreig. Abans de res, el programa comprova que la llavor 42 reprodueix l'espera simulada del conjunt de dades (\texttt{base\_simulada.csv}); aquesta comprovació va detectar un error en una versió anterior, en què la simulació usava la taxa observada en lloc de la teòrica per generar les arribades.
+
+\subsection{Eficiència computacional i optimització del codi}
+
+El problema és petit (342 variables binàries i 97 restriccions) i el model complet, amb els deu escenaris, triga entre 0,2 i 0,35~s segons la màquina. L'anàlisi de resultats completa, amb sensibilitats i gràfics, triga entre 2 i 3~s, i la simulació de 20 rèpliques per a tres escenaris, uns 10--12~s.
+
+Es van aplicar dues optimitzacions a \texttt{resol}, mantenint exactament el mateix problema: memòria de les esperes (\texttt{lru\_cache}) i una matriu de restriccions dispersa (\texttt{scipy.sparse}) en lloc de llistes denses. Els resultats són idèntics, byte a byte, als de la versió anterior. La Taula~\ref{tab:rendiment} mostra l'efecte, mesurat com a mediana de diverses execucions al mateix procés.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Mesura} & \textbf{Abans} & \textbf{Després} & \textbf{Variació} \\
+\midrule
+\texttt{resol}, mateixa demanda & 31 ms & 27 ms & $-13\%$ \\
+Escombrat de 10 pressupostos & 380 ms & 307 ms & $-20\%$ \\
+\texttt{resol}, demanda nova & 21 ms & 21 ms & sense canvi \\
+\bottomrule
+\end{tabular}
+\caption{Temps d'execució de \texttt{resol} abans i després de l'optimització (valors aproximats, dependents de la màquina).}
+\label{tab:rendiment}
+\end{table}
+
+La millora és modesta perquè la major part del temps de cada crida la consumeix el solver HiGHS i no el codi Python. Això indica que, per a aquesta mida de problema, el codi ja és prop del seu mínim, i que l'avaluació de molts escenaris és viable amb un cost computacional reduït.
+
+\subsection{Reproductibilitat}
+
+Tots els resultats es poden regenerar executant els quatre programes de l'apartat~\ref{sec:estructura} en ordre. Les llavors són fixes (42 per a les dades; 42 a 61 per a la simulació), les dades s'escriuen en CSV (UTF-8, separador coma, decimal punt) i les dependències queden recollides a \texttt{requirements.txt} (NumPy, pandas, SciPy i Matplotlib). Els temps d'execució i els errors numèrics de l'ordre de $10^{-14}$ depenen de la màquina i de la versió de les llibreries. Les dades i els resultats són sintètics i no validen el funcionament clínic real de l'Hospital Universitari Vall d'Hebron.
+
+\clearpage
+\section{Anàlisi de resultats}
+\label{sec:resultats}
+
+Aquesta secció recull només els resultats clau per comprovar que s'assoleixen els objectius del projecte. Tots els valors provenen dels fitxers de \texttt{implementacio\_urgencies/resultats} del repositori i són sobre dades sintètiques.
+
+\subsection{Solució òptima i comparació amb la referència}
+
+La Taula~\ref{tab:res_escenaris} resumeix els escenaris principals. El model optimitzat (D) troba la solució òptima en menys de 0,35~s i és l'únic de la comparació que compleix tots els límits d'espera dins del pressupost. La dotació base (A) incompleix per poc el límit del nivell~I a la visita mèdica de les 03:00 (5,15~min davant d'un límit de 5~min), conseqüència d'haver-se construït amb la taxa teòrica $\lambda_t$ i no amb l'observada $\hat\lambda_t$.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Escenari} & \textbf{Estat} & \textbf{Cost (\euro{}/dia)} & \textbf{Factible} & $\overline{W}$ \textbf{(min)} & $Z$ \textbf{(min pond.)} \\
+\midrule
+A: dotació base & Referència & 14\,020 & No & 23,49 & 35,52 \\
+J: òptim al cost de A & Òptim & 14\,020 & Sí & 23,97 & 36,03 \\
+\textbf{D: òptim, $B=15\,020$} & \textbf{Òptim} & \textbf{15\,010} & \textbf{Sí} & \textbf{10,13} & \textbf{16,89} \\
+H: pressupost $+10\%$ & Òptim & 16\,510 & Sí & 4,73 & 8,41 \\
+I: servei $-10\%$ & Òptim & 15\,015 & Sí & 3,99 & 7,30 \\
+\midrule
+B: dotació constant & Infactible & --- & --- & --- & --- \\
+C: sense prioritats (FIFO) & Infactible & --- & --- & --- & --- \\
+E, F: demanda $+10\%$, $+20\%$ & Infactible & --- & --- & --- & --- \\
+G: pressupost $-10\%$ & Infactible & --- & --- & --- & --- \\
+\bottomrule
+\end{tabular}
+\caption{Resultats dels escenaris (model analític). $\overline{W}$: espera mitjana per pacient sumant les dues etapes.}
+\label{tab:res_escenaris}
+\end{table}
+
+Respecte de la referència, la solució D redueix l'espera mitjana un 57\% (de 23,49 a 10,13~min) i l'objectiu ponderat un 52\% (de 35,52 a 16,89~min), amb un increment de cost del 7\% (990~\euro{}/dia). Cal no atribuir tota la millora a la redistribució: D disposa de 1\,000~\euro{} més que A. L'escenari J aïlla aquest efecte: amb el mateix cost que A, el millor pla \emph{factible} té una espera pràcticament igual (23,97~min); la petita diferència és el preu de complir el límit que A incompleix.
+
+La Figura~\ref{fig:dotacio} mostra on s'inverteix aquest pressupost addicional. L'optimitzador no reparteix el personal de manera uniforme, sinó que reforça el triatge de 13:00 a 21:00 (on la base baixava a 3 infermeres) i afegeix metges a les hores punta del matí i del vespre, respectant sempre $\Delta_s$ i les capacitats màximes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/03_infermeria.png}
+\includegraphics[width=0.49\textwidth]{figures/04_metges.png}
+\caption{Dotació horària d'infermeria de triatge (esquerra) i de metges (dreta) als escenaris A, D i J.}
+\label{fig:dotacio}
+\end{figure}
+
+\subsection{Compliment dels límits clínics per nivell de gravetat}
+
+La Taula~\ref{tab:res_nivells} i la Figura~\ref{fig:esperes} mostren l'espera per nivell a la solució D. Totes les esperes mitjanes queden per sota del seu límit a cada hora i etapa; la configuració més ajustada és la visita mèdica de les 05:00 per al nivell~I (4,52~min, el 90\% del límit). L'efecte de les prioritats és clar: els nivells I--III esperen menys de 3~min en total, mentre que la reducció més gran respecte de la base es concentra als nivells IV i V ($-47\%$ i $-66\%$), que són els que absorbeixen la congestió.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{Triatge (min)}} & \multicolumn{2}{c}{\textbf{Visita mèdica (min)}} & \textbf{Límit} & \textbf{Total D vs A} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{Nivell} & A & D & A & D & \textbf{per etapa} & \\
+\midrule
+I   & 1,18  & 0,70 & 1,44  & 1,08  & 5   & $-32\%$ \\
+II  & 1,21  & 0,71 & 1,49  & 1,12  & 15  & $-32\%$ \\
+III & 1,70  & 0,95 & 2,18  & 1,60  & 60  & $-34\%$ \\
+IV  & 6,34  & 2,59 & 10,75 & 6,47  & 120 & $-47\%$ \\
+V   & 34,17 & 8,15 & 86,79 & 32,87 & 240 & $-66\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Espera mitjana diària per nivell i etapa (model analític) a la dotació base (A) i a la solució òptima (D).}
+\label{tab:res_nivells}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/05_esperes.png}
+\caption{Espera total (triatge + visita mèdica) per nivell de gravetat a A i D.}
+\label{fig:esperes}
+\end{figure}
+
+Els escenaris de referència confirmen el valor de les dues decisions de modelatge principals (valors de \texttt{robustesa\_b\_c.csv}):
+\begin{itemize}
+  \item \textbf{Dotació variable vs.\ constant (B):} una plantilla constant que compleixi els límits necessita 4 infermeres i 15 metges a totes les hores, amb un cost de 22\,680~\euro{}/dia, un 51\% per sobre del pressupost.
+  \item \textbf{Prioritats vs.\ FIFO (C):} amb la mateixa dotació de D però sense prioritats, el nivell~I passaria a esperar 10,13~min (el doble del límit), hi hauria 27 incompliments de límit i $Z$ empitjoraria un 40\% (23,73~min). Per complir-ho tot en FIFO caldrien 16\,280~\euro{}/dia i 5 infermeres, per sobre de $C_1=4$.
+\end{itemize}
+
+\subsection{Sensibilitat al pressupost i a la demanda}
+
+La Figura~\ref{fig:sensibilitat} (esquerra) mostra la frontera cost--espera. El pressupost mínim factible és 13\,935~\euro{}/dia, i per sota d'aquest valor el problema és infactible (escenari G). La corba té rendiments decreixents marcats: passar de 13\,935 a 15\,000~\euro{} redueix l'espera de 27,5 a 10,1~min, mentre que els 3\,000~\euro{} següents només la porten a 3,0~min. El pressupost escollit ($B=15\,020$~\euro{}) se situa just al colze de la corba, de manera que és una elecció raonable.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{figures/06_pressupost.png}
+\includegraphics[width=0.49\textwidth]{figures/10_demanda_pla_fix.png}
+\caption{Esquerra: espera mitjana òptima segons el pressupost. Dreta: espera del pla D mantingut fix davant variacions de demanda, comparat amb reoptimitzar.}
+\label{fig:sensibilitat}
+\end{figure}
+
+Davant de la demanda (Figura~\ref{fig:sensibilitat}, dreta), el pla D mantingut fix continua complint tots els límits fins a $+5\%$ de demanda, i reoptimitzar amb el mateix pressupost l'estén fins a $+7{,}5\%$. A partir de $+10\%$ (escenaris E i F) el problema és infactible per qualsevol pressupost: el triatge de les 10:00--11:00 necessitaria més de $C_1=4$ infermeres simultànies. Per tant, el coll d'ampolla estructural és la capacitat física del triatge, no el pressupost. Com a refinament, ampliar-la a $C_1=5$ fa factible un $+10\%$ de demanda amb un pressupost mínim de 15\,325~\euro{}/dia. L'escenari I mostra que reduir un 10\% els temps de servei tindria un efecte comparable al d'augmentar el pressupost un 10\% (3,99 davant 4,73~min) sense cost addicional de personal.
+
+\subsection{Contrast amb la simulació: expectatives teòriques i discrepàncies}
+
+El model analític suposa règim estacionari dins de cada hora (SIPP). Per comprovar aquesta hipòtesi es van simular els escenaris A, J i D amb 20 rèpliques de 28 dies, en què les cues sí que s'arrosseguen d'una hora a la següent (Figura~\ref{fig:simulacio}, Taula~\ref{tab:simulacio}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/09_analitic_vs_simulat.png}
+\caption{Espera total per nivell: model analític vs.\ simulació (mitjana i IC al 95\%, escala logarítmica).}
+\label{fig:simulacio}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Escenari} & \textbf{$\overline{W}$ analític (min)} & \textbf{$\overline{W}$ simulat (min)} & \textbf{Diferència} \\
+\midrule
+A: dotació base & 23,49 & $21{,}62 \pm 1{,}46$ & $-8\%$ \\
+J: òptim al cost de A & 23,97 & $21{,}86 \pm 1{,}45$ & $-9\%$ \\
+D: òptim & 10,13 & $11{,}22 \pm 0{,}83$ & $+11\%$ \\
+\bottomrule
+\end{tabular}
+\caption{Espera mitjana per pacient: model analític vs.\ simulació (20 rèpliques, IC al 95\%).}
+\label{tab:simulacio}
+\end{table}
+
+Els resultats coincideixen amb les expectatives teòriques en els aspectes rellevants per a la decisió:
+\begin{itemize}
+  \item Per als nivells I--III, les diferències són petites (generalment inferiors al 3\%) i el valor analític cau dins de l'IC de la simulació en gairebé tots els casos.
+  \item L'ordenació dels escenaris es manté: a la simulació D redueix l'espera un 48\% respecte de A, i en la simulació \emph{tots} els nivells i etapes de D compleixen el seu límit.
+\end{itemize}
+
+Les discrepàncies es concentren als nivells de menor prioritat, que són els que absorbeixen la variabilitat:
+\begin{itemize}
+  \item A la visita mèdica de D, la simulació dona més espera que el model per als nivells IV ($+13\%$) i V ($+26\%$). Com que D treballa amb utilitzacions altes, les cues de les hores punta no es buiden en acabar l'hora i s'arrosseguen a la següent, un efecte que el model SIPP ignora per construcció.
+  \item Al triatge de A, en canvi, la simulació dona menys espera al nivell V ($-45\%$). La fórmula estacionària s'avalua amb la taxa observada a la mostra, mentre que la simulació genera arribades amb la taxa teòrica; quan la utilització és propera a 1, petites diferències de $\lambda$ produeixen grans diferències d'espera. A més, la simulació comença buida cada dia.
+\end{itemize}
+Aquestes discrepàncies no alteren cap conclusió, però indiquen que el model analític pot ser lleugerament optimista per als nivells IV--V en plans molt ajustats.
+
+Finalment, s'ha avaluat cada pla sobre 30 mostres de demanda diferents (llavors alternatives). El pla D obté una espera mitjana de $14{,}0 \pm 2{,}1$~min, davant de $30{,}7 \pm 4{,}4$~min de la base i de $10{,}1$~min si es reoptimitzés per a cada mostra (\emph{oracle}). En canvi, D només compleix estrictament tots els límits en el 30\% de les mostres (la base en el 7\%), ja que la solució s'ajusta a la mostra amb què s'ha optimitzat. Això motiva incorporar marges de seguretat a la planificació real.
+
+\subsection{Assoliment dels objectius}
+
+La Taula~\ref{tab:objectius} relaciona cada objectiu específic (Secció~\ref{sec:objectius}) amb l'evidència que en mostra l'assoliment.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}p{4.2cm}p{10.3cm}@{}}
+\toprule
+\textbf{Objectiu} & \textbf{Evidència} \\
+\midrule
+Caracteritzar el procés & Flux de dues etapes, 5 nivells de triatge i perfil horari de 24 franges (Secció~\ref{sec:dades}). \\
+Modelitzar la congestió & Model $M/M/c$ amb prioritats validat: llei de conservació (error $<10^{-13}$~h), monotonia, cas d'una classe i simulació estacionària (29/30 dins de l'IC). \\
+Formular el model d'optimització & MILP amb 342 variables binàries i 97 restriccions que integra pesos clínics, pressupost, capacitat i continuïtat. \\
+Implementar i validar & Solució òptima exacta en menys de 0,35~s; factibilitat comprovada i resultats contrastats amb simulació (Taula~\ref{tab:simulacio}). \\
+Avaluar l'impacte operatiu & $-57\%$ d'espera mitjana i $-52\%$ de $Z$ respecte de la base amb $+7\%$ de cost; tots els límits clínics complerts; sensibilitat a pressupost, demanda i temps de servei (Figura~\ref{fig:sensibilitat}). \\
+\bottomrule
+\end{tabular}
+\caption{Assoliment dels objectius específics.}
+\label{tab:objectius}
+\end{table}
+
+\section{Conclusió i treball futur}
+\label{sec:conclusio}
+
+\subsection{Conclusions}
+En aquest projecte s'ha desenvolupat i implementat un model que dimensiona hora a hora el personal de triatge i de primera visita mèdica de les Urgències Generals de Vall d'Hebron, combinant cues $M/M/c$ amb prioritats no preemptives i programació lineal entera. Les conclusions principals són:
+\begin{itemize}
+  \item La precomputació de les esperes per a cada dotació possible converteix un problema no lineal en un MILP petit (342 variables) que HiGHS resol de manera exacta en dècimes de segon. Això permet explorar desenes d'escenaris i sensibilitats amb un cost computacional menyspreable.
+  \item Amb un pressupost de 15\,020~\euro{}/dia, la solució òptima compleix tots els límits clínics d'espera i redueix l'espera mitjana un 57\% respecte de la dotació de referència. Ni una plantilla constant ni una atenció sense prioritats poden assolir els mateixos límits amb aquest pressupost.
+  \item El sistema prioritari protegeix els casos greus (nivells I--III per sota de 3~min), de manera que el marge de millora i el risc es concentren als nivells IV i V.
+  \item El pressupost escollit es troba al colze de la corba cost--espera, i el factor limitant davant d'increments de demanda superiors al 7,5\% és la capacitat física del triatge, no el pressupost.
+  \item La simulació d'esdeveniments discrets confirma les conclusions del model analític, amb discrepàncies acotades als nivells de menor prioritat en hores de molta utilització.
+\end{itemize}
+
+Cal recordar que els resultats es basen en dades sintètiques calibrades amb informació pública i en paràmetres de treball, i no constitueixen una validació clínica ni una recomanació operativa per a l'hospital.
+
+\subsection{Limitacions i treball futur}
+\begin{itemize}
+  \item \textbf{Dades reals:} calibrar el model amb registres anonimitzats de l'hospital (arribades, temps de servei per nivell, variabilitat entre dies de la setmana i estacional).
+  \item \textbf{No estacionarietat:} substituir l'aproximació SIPP per mètodes que tinguin en compte l'arrossegament de cues entre hores (p.\ ex., SIPP desplaçat, aproximacions de flux o optimització basada en simulació).
+  \item \textbf{Robustesa:} incorporar la incertesa de la demanda a l'optimització (optimització robusta o estocàstica amb múltiples escenaris) per augmentar el percentatge de dies en què es compleixen tots els límits.
+  \item \textbf{Torns reals:} afegir una segona fase de planificació de torns (durada, descansos, encavalcaments) per traduir la dotació horària en horaris de treballadors.
+  \item \textbf{Abast:} estendre el model a etapes posteriors (proves diagnòstiques, observació) i a temps de servei diferents per nivell de gravetat, cosa que trencaria la llei de conservació actual però donaria més realisme.
+  \item \textbf{Capacitat física:} estudiar l'ampliació de boxes de triatge, identificada com el principal coll d'ampolla davant de pics de demanda.
+\end{itemize}
+
+\clearpage
+\begin{thebibliography}{99}
+
+\bibitem{hoot2008}
+Hoot, N. R., \& Aronsky, D. (2008). Systematic review of emergency department crowding: causes, effects, and solutions. \textit{Annals of Emergency Medicine}, 52(2), 126--136.
+
+\bibitem{green2006}
+Green, L. V., Soares, J., Giglio, J. F., \& Green, R. A. (2006). Using queueing theory to increase the effectiveness of emergency department provider staffing. \textit{Academic Emergency Medicine}, 13(1), 61--68.
+
+\bibitem{defraeye2016}
+Defraeye, M., \& Van Nieuwenhuyse, I. (2016). Staffing and scheduling under nonstationary demand for service: A literature review. \textit{Omega}, 58, 4--25.
+
+\bibitem{lakshmi2013}
+Lakshmi, C., \& Iyer, S. A. (2013). Application of queueing theory in health care: A literature review. \textit{Operations Research for Health Care}, 2(1--2), 25--39.
+
+\bibitem{cobham1954}
+Cobham, A. (1954). Priority assignment in waiting line problems. \textit{Operations Research}, 2(1), 70--76.
+
+\bibitem{cochran2009}
+Cochran, J. K., \& Roche, K. T. (2009). A multi-class queuing network analysis methodology for improving hospital emergency department performance. \textit{Computers \& Operations Research}, 36(5), 1497--1512.
+
+\bibitem{vanbrabant2019}
+Vanbrabant, L., Braekers, K., Ramaekers, K., \& Van Nieuwenhuyse, I. (2019). Simulation of emergency department operations: A comprehensive review of KPIs and operational improvements. \textit{Computers \& Industrial Engineering}, 131, 356--381.
+
+\bibitem{ingolfsson2010}
+Ingolfsson, A., Campello, F., Wu, X., \& Cabral, E. (2010). Combining integer programming and the randomization method to schedule employees. \textit{European Journal of Operational Research}, 202(1), 153--163.
+
+\bibitem{feldman2008}
+Feldman, Z., Mandelbaum, A., Massey, W. A., \& Whitt, W. (2008). Staffing of time-varying queues to achieve time-stable performance. \textit{Management Science}, 54(2), 324--338.
+
+\bibitem{izady2012}
+Izady, N., \& Worthington, D. (2012). Setting staffing requirements for time dependent queueing networks: The case of accident and emergency departments. \textit{European Journal of Operational Research}, 219(3), 531--540.
+
+\bibitem{saghafian2015}
+Saghafian, S., Austin, G., \& Traub, S. J. (2015). Operations research/management contributions to emergency department patient flow optimization: Review and research prospects. \textit{IIE Transactions on Healthcare Systems Engineering}, 5(2), 101--123.
+
+\end{thebibliography}
+
+\end{document}
